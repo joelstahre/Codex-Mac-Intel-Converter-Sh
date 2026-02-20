@@ -16,6 +16,16 @@ This is an unofficial adaptation approach, similar in spirit to the Linux commun
 - macOS
 - `bash`, `hdiutil`, `ditto`, `codesign`
 - Node.js + npm (used by the script to fetch Electron/runtime dependencies)
+- Apple Command Line Tools / Xcode C++ toolchain (required for rebuilding native modules)
+
+If you hit an error like `fatal error: 'climits' file not found`, your C++ toolchain is not configured correctly for x86_64 builds. Run:
+
+```bash
+xcode-select --install
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept
+printf '#include <climits>\n' | xcrun --sdk macosx clang++ -x c++ -arch x86_64 -std=c++20 -fsyntax-only -
+```
 
 ## Quick usage
 
