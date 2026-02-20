@@ -28,6 +28,54 @@ die() {
   exit 1
 }
 
+setup_native_build_env() {
+  log "Checking macOS C/C++ toolchain"
+
+  local sdk_path=""
+  local clang_path=""
+  local clangxx_path=""
+
+  sdk_path="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
+  clang_path="$(xcrun --find clang 2>/dev/null || true)"
+  clangxx_path="$(xcrun --find clang++ 2>/dev/null || true)"
+
+  [[ -n "${sdk_path}" ]] || die "Unable to resolve macOS SDK path via xcrun"
+  [[ -n "${clang_path}" ]] || die "Unable to resolve clang via xcrun"
+  [[ -n "${clangxx_path}" ]] || die "Unable to resolve clang++ via xcrun"
+
+  export SDKROOT="${sdk_path}"
+  export CC="${clang_path}"
+  export CXX="${clangxx_path}"
+  export CPPFLAGS="${CPPFLAGS:-} -isysroot ${SDKROOT}"
+  export CFLAGS="${CFLAGS:-} -isysroot ${SDKROOT}"
+  export CXXFLAGS="${CXXFLAGS:-} -isysroot ${SDKROOT}"
+  export LDFLAGS="${LDFLAGS:-} -isysroot ${SDKROOT}"
+
+  log "Using SDKROOT: ${SDKROOT}"
+  log "Using CC: ${CC}"
+  log "Using CXX: ${CXX}"
+
+  if ! printf '#include <climits>\nint main(){return 0;}\n' | "${CXX}" -x c++ -arch x86_64 -std=c++20 -isysroot "${SDKROOT}" -fsyntax-only - >/dev/null 2>&1; then
+    cat <<'EOF'
+ERROR: C++ standard library headers are not available for x86_64 builds.
+
+Fix this on macOS, then re-run ./build-intel.sh:
+  1) Install/repair Apple Command Line Tools:
+       xcode-select --install
+
+  2) If full Xcode is installed, point developer tools to it:
+       sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+  3) Accept the Xcode license if prompted:
+       sudo xcodebuild -license accept
+
+  4) Verify headers resolve with xcrun clang++:
+       printf '#include <climits>\n' | xcrun --sdk macosx clang++ -x c++ -arch x86_64 -std=c++20 -fsyntax-only -
+EOF
+    exit 1
+  fi
+}
+
 usage() {
   cat <<'EOF'
 Usage:
@@ -69,9 +117,11 @@ log "Work dir: ${WORK_DIR}"
 mkdir -p "${WORK_DIR}"
 
 # Validate required tools early.
-for cmd in hdiutil ditto npm npx node file codesign xattr; do
+for cmd in hdiutil ditto npm npx node file codesign xattr xcrun; do
   command -v "${cmd}" >/dev/null 2>&1 || die "Missing required command: ${cmd}"
 done
+
+setup_native_build_env
 
 if [[ $# -gt 0 && ( "$1" == "-h" || "$1" == "--help" ) ]]; then
   usage
